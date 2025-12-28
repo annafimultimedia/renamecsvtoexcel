@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <title>Rename CSV SIKS-NG Otomatis</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 700px; margin: 40px auto; text-align: center; background-color: #f4f7f6; color: #333; }
+        .box { border: 3px dashed #007bff; padding: 40px; border-radius: 15px; background: #fff; cursor: pointer; transition: 0.3s; position: relative; }
+        .box.dragover { background: #e7f1ff; border-color: #0056b3; transform: scale(1.02); }
+        .btn-select { background: #007bff; color: white; padding: 10px 20px; border-radius: 5px; display: inline-block; margin-top: 10px; font-weight: bold; }
+        #status { margin-top: 25px; text-align: left; max-height: 400px; overflow-y: auto; background: white; padding: 15px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        .item { padding: 8px; border-bottom: 1px solid #eee; font-size: 14px; }
+        .success { color: #28a745; font-weight: bold; }
+        .error { color: #dc3545; }
+    </style>
+</head>
+<body>
+    <h2>🚀 SIKS-NG CSV Auto-Rename</h2>
+    <p>Seret file CSV ke kotak biru atau klik untuk memilih file.</p>
+    
+    <div class="box" id="dropZone">
+        <p style="font-size: 18px; margin-bottom: 5px;">📦 Tarik & Lepas File Di Sini</p>
+        <p style="font-size: 14px; color: #666;">Atau</p>
+        <div class="btn-select">Pilih File dari Komputer</div>
+        <input type="file" id="fileInput" multiple accept=".csv" style="display:none">
+    </div>
+    
+    <div id="status"></div>
+
+    <script>
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('fileInput');
+        const status = document.getElementById('status');
+
+        // Klik pada box untuk buka file explorer
+        dropZone.addEventListener('click', () => fileInput.click());
+
+        // Efek visual saat file ditarik di atas box
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('dragover');
+        });
+
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('dragover');
+        });
+
+        // Proses saat file dilepas (Drop)
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('dragover');
+            handleFiles(e.dataTransfer.files);
+        });
+
+        // Proses saat file dipilih via tombol
+        fileInput.addEventListener('change', (e) => {
+            handleFiles(e.target.files);
+        });
+
+        async function handleFiles(files) {
+            if (files.length === 0) return;
+            status.innerHTML = "<b>Memproses file...</b><br>";
+
+            for (let file of files) {
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    const text = event.target.result;
+                    const lines = text.split('\n');
+                    let schoolName = "";
+
+                    // Mencari baris yang mengandung Nama Sekolah
+                    for (let line of lines) {
+                        if (line.includes("Nama Sekolah;")) {
+                            schoolName = line.split(';')[1].replace(/[\r\n]+/g, "").trim();
+                            break;
+                        }
+                    }
+
+                    if (schoolName) {
+                        // Bersihkan karakter terlarang
+                        schoolName = schoolName.replace(/[\\/:*?"<>|]/g, "");
+                        
+                        // Download otomatis
+                        const blob = new Blob([text], { type: 'text/csv' });
+                        const url = window.URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = schoolName + ".csv";
+                        document.body.appendChild(a);
+                        a.click();
+                        window.URL.revokeObjectURL(url);
+                        
+                        status.innerHTML += `<div class="item success">✓ ${file.name} → <b>${schoolName}.csv</b></div>`;
+                    } else {
+                        status.innerHTML += `<div class="item error">✗ Gagal: Teks "Nama Sekolah" tidak ditemukan di ${file.name}</div>`;
+                    }
+                };
+                reader.readAsText(file);
+            }
+        }
+    </script>
+</body>
+</html>
