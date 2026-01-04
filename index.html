@@ -2,7 +2,8 @@
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <title>Rename CSV SIKS-NG Otomatis</title>
+    <title>Rename CSV SIKS-NG Otomatis (ZIP Version)</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <style>
         body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 700px; margin: 40px auto; text-align: center; background-color: #f4f7f6; color: #333; }
         .box { border: 3px dashed #007bff; padding: 40px; border-radius: 15px; background: #fff; cursor: pointer; transition: 0.3s; position: relative; }
@@ -12,14 +13,15 @@
         .item { padding: 8px; border-bottom: 1px solid #eee; font-size: 14px; }
         .success { color: #28a745; font-weight: bold; }
         .error { color: #dc3545; }
+        .info { color: #007bff; font-weight: bold; margin-bottom: 10px; }
     </style>
 </head>
 <body>
-    <h2>🚀 SIKS-NG CSV Auto-Rename</h2>
-    <p>Seret file CSV ke kotak biru atau klik untuk memilih file.</p>
+    <h2>🚀 SIKS-NG CSV Auto-Rename (ZIP Mode)</h2>
+    <p>Semua file akan diproses dan digabung ke dalam satu file ZIP.</p>
     
     <div class="box" id="dropZone">
-        <p style="font-size: 18px; margin-bottom: 5px;">📦 Tarik & Lepas File Di Sini</p>
+        <p style="font-size: 18px; margin-bottom: 5px;">📦 Tarik & Lepas Banyak File Di Sini</p>
         <p style="font-size: 14px; color: #666;">Atau</p>
         <div class="btn-select">Pilih File dari Komputer</div>
         <input type="file" id="fileInput" multiple accept=".csv" style="display:none">
@@ -32,70 +34,66 @@
         const fileInput = document.getElementById('fileInput');
         const status = document.getElementById('status');
 
-        // Klik pada box untuk buka file explorer
         dropZone.addEventListener('click', () => fileInput.click());
-
-        // Efek visual saat file ditarik di atas box
-        dropZone.addEventListener('dragover', (e) => {
-            e.preventDefault();
-            dropZone.classList.add('dragover');
-        });
-
-        dropZone.addEventListener('dragleave', () => {
-            dropZone.classList.remove('dragover');
-        });
-
-        // Proses saat file dilepas (Drop)
+        dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('dragover'); });
+        dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
         dropZone.addEventListener('drop', (e) => {
             e.preventDefault();
             dropZone.classList.remove('dragover');
             handleFiles(e.dataTransfer.files);
         });
-
-        // Proses saat file dipilih via tombol
-        fileInput.addEventListener('change', (e) => {
-            handleFiles(e.target.files);
-        });
+        fileInput.addEventListener('change', (e) => handleFiles(e.target.files));
 
         async function handleFiles(files) {
             if (files.length === 0) return;
-            status.innerHTML = "<b>Memproses file...</b><br>";
+            
+            const zip = new JSZip();
+            status.innerHTML = `<div class="info">Memproses ${files.length} file... Mohon tunggu.</div>`;
+            
+            let successCount = 0;
 
             for (let file of files) {
-                const reader = new FileReader();
-                reader.onload = function(event) {
-                    const text = event.target.result;
-                    const lines = text.split('\n');
-                    let schoolName = "";
+                await new Promise((resolve) => {
+                    const reader = new FileReader();
+                    reader.onload = function(event) {
+                        const text = event.target.result;
+                        const lines = text.split('\n');
+                        let schoolName = "";
 
-                    // Mencari baris yang mengandung Nama Sekolah
-                    for (let line of lines) {
-                        if (line.includes("Nama Sekolah;")) {
-                            schoolName = line.split(';')[1].replace(/[\r\n]+/g, "").trim();
-                            break;
+                        for (let line of lines) {
+                            if (line.includes("Nama Sekolah;")) {
+                                schoolName = line.split(';')[1].replace(/[\r\n]+/g, "").trim();
+                                break;
+                            }
                         }
-                    }
 
-                    if (schoolName) {
-                        // Bersihkan karakter terlarang
-                        schoolName = schoolName.replace(/[\\/:*?"<>|]/g, "");
-                        
-                        // Download otomatis
-                        const blob = new Blob([text], { type: 'text/csv' });
-                        const url = window.URL.createObjectURL(blob);
-                        const a = document.createElement('a');
-                        a.href = url;
-                        a.download = schoolName + ".csv";
-                        document.body.appendChild(a);
-                        a.click();
-                        window.URL.revokeObjectURL(url);
-                        
-                        status.innerHTML += `<div class="item success">✓ ${file.name} → <b>${schoolName}.csv</b></div>`;
-                    } else {
-                        status.innerHTML += `<div class="item error">✗ Gagal: Teks "Nama Sekolah" tidak ditemukan di ${file.name}</div>`;
-                    }
-                };
-                reader.readAsText(file);
+                        if (schoolName) {
+                            schoolName = schoolName.replace(/[\\/:*?"<>|]/g, "");
+                            // Tambahkan ke dalam folder ZIP
+                            zip.file(schoolName + ".csv", text);
+                            status.innerHTML += `<div class="item success">✓ Siap: ${schoolName}.csv</div>`;
+                            successCount++;
+                        } else {
+                            status.innerHTML += `<div class="item error">✗ Lewati: "Nama Sekolah" tidak ada di ${file.name}</div>`;
+                        }
+                        resolve();
+                    };
+                    reader.readAsText(file);
+                });
+            }
+
+            if (successCount > 0) {
+                status.innerHTML += `<div class="info">Mengompres file ke ZIP...</div>`;
+                zip.generateAsync({type:"blob"}).then(function(content) {
+                    const url = window.URL.createObjectURL(content);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = "Hasil_Rename_SIKSNG_" + new Date().getTime() + ".zip";
+                    document.body.appendChild(a);
+                    a.click();
+                    window.URL.revokeObjectURL(url);
+                    status.innerHTML += `<div class="success" style="font-size: 18px; margin-top:10px;">✅ Selesai! File ZIP berhasil diunduh.</div>`;
+                });
             }
         }
     </script>
